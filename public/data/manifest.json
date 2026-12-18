@@ -1,8 +1,17 @@
 {
   "retentionDays": 31,
-  "current": "gtfs-20261216-154649",
-  "updatedAt": "2026-12-18T08:42:08Z",
+  "current": "gtfs-20261218-083251",
+  "updatedAt": "2026-12-18T13:00:33Z",
   "versions": [
+    {
+      "id": "gtfs-20261218-083251",
+      "date": "2026-12-18",
+      "stations": 3261,
+      "trips": 12077,
+      "file": "archive/gtfs-20261218-083251/net.json",
+      "publishedAt": "2026-12-18T08:33:01Z",
+      "builtAt": "2026-12-18T13:00:33Z"
+    },
     {
       "id": "gtfs-20261216-154649",
       "date": "2026-12-16",
@@ -76,5 +85,5 @@
       "builtAt": "2026-11-18T15:50:13Z"
     }
   ],
-  "previous": "gtfs-20261215-092506"
+  "previous": "gtfs-20261216-154649"
 }
