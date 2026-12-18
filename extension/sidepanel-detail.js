@@ -115,6 +115,7 @@
           st,
           s: targetStopI,
           j: legs,
+          dow: ctx.dow != null ? ctx.dow : -1,
         });
         if (token !== journeySeq) return;
         if (!res || !res.legs || !res.legs.length) {
@@ -166,11 +167,13 @@
         const f = view.dateOff * 1440 + view.fromMin;
         const T = view.dateOff * 1440 + (view.arrBy == null ? 1439 : view.arrBy);
         const t = Math.min(T, view.dateOff * 1440 + view.untilMin);
+        const dow = ctxState.useWeekday ? G.chinaOffParts(0, deps.getAnchorMs()).wd : -1;
         const data = await deps.workerCall('reach', {
           o: origins.join(','),
           f,
           t,
           cls: view.cls || 'all',
+          dow,
         });
         if (token !== returnSeq) return;
         const rows = [];
@@ -196,7 +199,7 @@
           holder.innerHTML = '<p class="mini">该时段内没有满足截止与换乘要求的返程班次。</p>';
           return;
         }
-        const ctx = { o: origins, f, t, cls: view.cls || 'all' };
+        const ctx = { o: origins, f, t, cls: view.cls || 'all', dow };
         const itinBox = document.createElement('div');
         const stripBox = document.createElement('div');
         holder.innerHTML = `<div class="sec-lbl" style="margin-top:8px"><span>${esc(city)} → ${esc(view.name)} 可行班次（${rows.length} 班）</span></div>`;
@@ -315,6 +318,7 @@
         f: ctxState.dateOff * 1440 + ctxState.fromMin,
         t: ctxState.dateOff * 1440 + ctxState.untilMin,
         cls: ctxState.cls,
+        dow: ctxState.useWeekday ? G.chinaOffParts(0, anchorMs).wd : -1,
       };
       renderStripSvg(stripEl, st.eligible, {
         dayStart: mainCtx.f,

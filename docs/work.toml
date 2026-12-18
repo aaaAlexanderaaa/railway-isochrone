@@ -1,4 +1,12 @@
 [[tasks]]
+id = "extension-auto-update-and-weekday-cycle"
+status = "done"
+sources = ["SRC-003"]
+specs = ["extension", "exploration", "delivery"]
+summary = "为 ETL 与引擎补齐 7-bit 星期周期掩码（区分 1,269 趟周末/星期高峰线与工作日，保持老快照兼容），扩展新增每 24 小时后台自动检查、顶栏一键更新条、可选自动静默更新与自定义镜像源，同时修复 GitHub Actions 未配置 Cloudflare Secrets 时定时/推送报红问题。"
+human_check = "pending"
+
+[[tasks]]
 id = "browser-extension-mvp"
 status = "done"
 sources = ["SRC-003"]

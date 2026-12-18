@@ -29,7 +29,7 @@ update_dataset.py 拥有更新事务，etl.py 拥有 GTFS 转换。dry-run 只�
 
 构建同步引擎源码，检查 Cloudflare 文件大小和数据完整性。GitHub Actions 显式
 调用 Wrangler，不依赖机器人 push 触发另一工作流。Wrangler 版本由锁文件固定；
-凭据缺失时部署失败并说明所需变量。天气和公布票价 API 调用 Functions，铁路走静态资源。
+未配置 Cloudflare 凭据时，定时数据更新与代码推送在完成全部测试、扩展装配与浏览器检查后跳过 Pages 上传并打印提示；手动触发部署仍强校验凭据缺失。天气和公布票价 API 调用 Functions，铁路走静态资源。
 发布前再次核对 main 最新提交，过期任务跳过，避免旧代码覆盖较新生产版本。
 
 验证：更新失败路径、归档边界、引擎跨日/换乘回归、真实新快照下载、Functions 构建、

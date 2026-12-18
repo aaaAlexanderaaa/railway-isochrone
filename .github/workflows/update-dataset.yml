@@ -37,6 +37,7 @@ jobs:
         run: python3 scripts/update_dataset.py --skip-submodule
       - run: npm test
       - run: npm run build
+      - run: npm run build:extension
       - name: Commit verified dataset
         id: commit
         run: |

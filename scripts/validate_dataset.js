@@ -11,6 +11,10 @@ function validate(data) {
   assert.equal(meta.trips, names.length, '车次名称与车次行错位');
   assert.equal(off.length, names.length + 1, '车次偏移与名称错位');
   assert.equal(cls.length, names.length, '车种与车次错位');
+  if (data.dow !== undefined) {
+    assert(Array.isArray(data.dow) && data.dow.length === names.length, '星期掩码与车次错位');
+    for (const m of data.dow) assert(Number.isInteger(m) && m >= 1 && m <= 127, '星期掩码值越界');
+  }
   for (const a of [dep, arr, dist]) assert.equal(a.length, stops.length, '停站数组长度不一致');
   assert.equal(off[0], 0); assert.equal(off.at(-1), stops.length);
   assert.equal(stOff.length, stations.length + 1);

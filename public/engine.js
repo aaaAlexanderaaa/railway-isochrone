@@ -39,6 +39,10 @@ class Engine {
     this.stTrips = Int32Array.from(d.stTrips);
     this.nTrips = this.off.length - 1;
     this.nStops = this.stations.length;
+    // 7-bit 星期掩码（bit0=周日..bit6=周六）；老快照缺省时按每日全开(127)兼容。
+    this.dow = d.dow && d.dow.length === this.nTrips
+      ? Uint8Array.from(d.dow)
+      : new Uint8Array(this.nTrips).fill(127);
     this.tripFirstDep = new Int32Array(this.nTrips);
     this.tripLastDep = new Int32Array(this.nTrips);
     for (let t = 0; t < this.nTrips; t++) {
@@ -69,13 +73,14 @@ class Engine {
     const n = (this.tstops.length - this.nTrips) * (DAYS + pastDays);
     const cArr = new Int32Array(n), cDep = new Int32Array(n);
     const cTrip = new Int32Array(n), cFrom = new Int32Array(n);
-    const cTo = new Int32Array(n), cInstance = new Int32Array(n);
+    const cTo = new Int32Array(n), cInstance = new Int32Array(n), cDayOff = new Int8Array(n);
     let ci = 0;
     for (let t = 0; t < this.nTrips; t++) {
       for (let k = this.off[t]; k < this.off[t + 1] - 1; k++) {
         const a = this.arr[k + 1], dp = this.dep[k];
         for (let o = -pastDays * 1440; o <= (DAYS - 1) * 1440; o += 1440) {
-          cArr[ci] = a + o; cDep[ci] = dp + o; cTrip[ci] = t; cFrom[ci] = this.tstops[k]; cTo[ci] = this.tstops[k + 1]; cInstance[ci] = t * (DAYS + pastDays) + o / 1440 + pastDays; ci++;
+          const dayOff = Math.round(o / 1440);
+          cArr[ci] = a + o; cDep[ci] = dp + o; cTrip[ci] = t; cFrom[ci] = this.tstops[k]; cTo[ci] = this.tstops[k + 1]; cInstance[ci] = t * (DAYS + pastDays) + dayOff + pastDays; cDayOff[ci] = dayOff; ci++;
         }
       }
     }
@@ -83,7 +88,7 @@ class Engine {
     for (let i = 0; i < ci; i++) idx[i] = i;
     const sorted = Array.from(idx).sort((x, y) => cArr[y] - cArr[x]);
     this.connIdx = Int32Array.from(sorted);
-    this.cInstance = cInstance; this.instanceCount = this.nTrips * (DAYS + pastDays);
+    this.cInstance = cInstance; this.cDayOff = cDayOff; this.instanceCount = this.nTrips * (DAYS + pastDays);
     this.cArr = cArr; this.cDep = cDep; this.cTrip = cTrip; this.cFrom = cFrom; this.cTo = cTo;
   }
 
@@ -95,9 +100,25 @@ class Engine {
     return true;
   }
 
-  // 每日运行图直接计算最早可乘实例；不把首程出发窗口施加给换乘车。
-  // 负偏移表示昨天/更早始发、今天途中上车的列车。
-  _scanForward(origins, tFrom, tTo, classFilter, sampleT, layers = K_MAX) {
+  // anchorDow 为基准日(dateOff=0)的星期几(0=周日..6=周六)；<0 表示不按星期过滤。
+  _runsOnDay(ti, dayOff, anchorDow) {
+    if (!(anchorDow >= 0 && anchorDow <= 6)) return true;
+    const wd = (((anchorDow + dayOff) % 7) + 7) % 7;
+    return (this.dow[ti] & (1 << wd)) !== 0;
+  }
+
+  _nextRunningOffset(ti, minOffsetMin, anchorDow) {
+    const baseDay = Math.ceil(minOffsetMin / 1440);
+    if (!(anchorDow >= 0 && anchorDow <= 6) || this.dow[ti] === 127) return baseDay * 1440;
+    for (let add = 0; add < 7; add++) {
+      if (this._runsOnDay(ti, baseDay + add, anchorDow)) return (baseDay + add) * 1440;
+    }
+    return INF;
+  }
+
+  // 按运行图与星期周期计算最早可乘实例；不把首程出发窗口施加给换乘车。
+  // 负偏移表示昨天/更早始发、今天途中上车的列车，按始发日星期几校验。
+  _scanForward(origins, tFrom, tTo, classFilter, sampleT, layers = K_MAX, anchorDow = -1) {
     const tau = [], parTrip = [], parBoard = [], parOff = [];
     for (let j = 0; j <= layers; j++) {
       tau.push(new Int32Array(this.nStops).fill(INF));
@@ -123,7 +144,8 @@ class Engine {
           }
           if (tau[j - 1][station] >= INF || k === this.off[ti + 1] - 1 || (j > 1 && originSet.has(station))) continue;
           const ready = tau[j - 1][station] + (j === 1 ? 0 : XFER_MIN);
-          const instance = Math.ceil((ready - this.dep[k]) / 1440) * 1440;
+          const instance = this._nextRunningOffset(ti, ready - this.dep[k], anchorDow);
+          if (instance >= INF) continue;
           if (j === 1 && this.dep[k] + instance > tTo) continue;
           if (instance < offset) { offset = instance; board = k; }
         }
@@ -133,7 +155,7 @@ class Engine {
   }
 
   // 出发站集合当日在 [tFrom,tTo] 的出发时刻(采样点)
-  _originSamples(originStops, tFrom, tTo, classFilter) {
+  _originSamples(originStops, tFrom, tTo, classFilter, anchorDow = -1) {
     const set = new Set();
     for (const s of originStops) {
       for (let q = this.stOff[s]; q < this.stOff[s + 1]; q++) {
@@ -142,6 +164,7 @@ class Engine {
         for (let k = this.off[t]; k < this.off[t + 1] - 1; k++) { // 末站不可上车
           if (this.tstops[k] === s) {
             for (let o = Math.ceil((tFrom - this.dep[k]) / 1440) * 1440; this.dep[k] + o <= tTo; o += 1440) {
+              if (!this._runsOnDay(t, Math.round(o / 1440), anchorDow)) continue;
               const d = this.dep[k] + o;
               if (d >= tFrom && d <= tTo) set.add(d);
             }
@@ -163,15 +186,15 @@ class Engine {
   // ---- 正向可达性 ----
   // origins: 车站 idx 数组; tFrom/tTo: 绝对分钟(相对当日 00:00, 可 >1440)
   // 返回: { samples, journeys: Map<stopIdx, Array<[dep, arr, tripsUsed, firstTrip, sampleT, originStop]>> }
-  reach(origins, tFrom, tTo, classFilter) {
+  reach(origins, tFrom, tTo, classFilter, anchorDow = -1) {
     const t0 = Date.now();
-    const samples = this._originSamples(origins, tFrom, tTo, classFilter);
+    const samples = this._originSamples(origins, tFrom, tTo, classFilter, anchorDow);
     const nS = this.nStops;
     const journeys = new Map(); // stop -> Map<key, tuple>
     const oset = new Set(origins);
 
     for (const t of samples) {
-      const {tau, parTrip, parBoard, parOff} = this._scanForward(origins, tFrom, tTo, classFilter, t);
+      const {tau, parTrip, parBoard, parOff} = this._scanForward(origins, tFrom, tTo, classFilter, t, K_MAX, anchorDow);
 
       // 收集本采样点各站最优方案
       for (let s = 0; s < nS; s++) {
@@ -214,8 +237,8 @@ class Engine {
   }
 
   // ---- 单方案行程重构 ----
-  itinerary(origins, tFrom, tTo, classFilter, sampleT, targetStop, jTarget) {
-    const {tau, parTrip, parBoard, parOff} = this._scanForward(origins, tFrom, tTo, classFilter, sampleT, jTarget);
+  itinerary(origins, tFrom, tTo, classFilter, sampleT, targetStop, jTarget, anchorDow = -1) {
+    const {tau, parTrip, parBoard, parOff} = this._scanForward(origins, tFrom, tTo, classFilter, sampleT, jTarget, anchorDow);
     // 回溯(跳过未被该层更新的空层)
     const legs = [];
     let cur = targetStop, jj = jTarget;
@@ -255,11 +278,11 @@ class Engine {
   // dests: 目的地车站 idx; T: 截止绝对分钟; tFloor: 允许的最早出发绝对分钟
   // maxTrips: 乘车段数上限(0=直达, <0=不限); maxDur: 第二程时长上限(分钟, 0=不限)
   // 换乘缓冲: 到达某站后换乘不同车次需间隔 XFER_MIN 分钟; 同车次续行无需缓冲
-  constraint(dests, T, tFloor, classFilter, maxTrips, maxDur, departureUntil = T) {
+  constraint(dests, T, tFloor, classFilter, maxTrips, maxDur, departureUntil = T, anchorDow = -1) {
     const t0 = Date.now();
     // 分层反向扫描: 第 k 层 = 用 ≤k 段乘车到达 B 的最晚出发。
     // maxTrips<0 使用全局最多三段乘车; =0 即直达。
-    // maxDur>0 时额外要求整段行程(arrB-dep)不超该分钟数; classFilter 逐连接生效。
+    // maxDur>0 时额外要求整段行程(arrB-dep)不超该分钟数; classFilter 与星期掩码逐连接生效。
     const n = this.nStops;
     const rides = maxTrips != null && maxTrips >= 0 ? Math.min(K_MAX, maxTrips + 1) : K_MAX;
     const destSet = new Set(dests);
@@ -271,7 +294,7 @@ class Engine {
       const onboard = new Int32Array(this.instanceCount).fill(INF);
       for (const i of this.connIdx) {
         const dep = this.cDep[i], arr = this.cArr[i], trip = this.cTrip[i];
-        if (arr > T || dep < tFloor || !this._classOk(trip, classFilter)) continue;
+        if (arr > T || dep < tFloor || !this._classOk(trip, classFilter) || !this._runsOnDay(trip, this.cDayOff[i], anchorDow)) continue;
         const from = this.cFrom[i], to = this.cTo[i], instance = this.cInstance[i];
         let final = onboard[instance];
         if (destSet.has(to)) final = Math.min(final, arr);
@@ -298,7 +321,7 @@ class Engine {
   }
 
   // ---- 车站近期发车 ----
-  departures(station, tFrom, count, classFilter) {
+  departures(station, tFrom, count, classFilter, anchorDow = -1) {
     const list = [];
     for (let q = this.stOff[station]; q < this.stOff[station + 1]; q++) {
       const t = this.stTrips[q];
@@ -306,6 +329,7 @@ class Engine {
       for (let k = this.off[t]; k < this.off[t + 1] - 1; k++) {
         if (this.tstops[k] === station) {
           for (let o = Math.ceil((tFrom - this.dep[k]) / 1440) * 1440; this.dep[k] + o <= tFrom + 1440; o += 1440) {
+            if (!this._runsOnDay(t, Math.round(o / 1440), anchorDow)) continue;
             const d = this.dep[k] + o;
             if (d >= tFrom && d <= tFrom + 1440) {
               list.push({ trip: this.names[t], dep: d, terminal: this.tstops[this.off[t + 1] - 1], cls: this.cls[t] });

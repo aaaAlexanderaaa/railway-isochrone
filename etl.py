@@ -4,7 +4,7 @@ Role: GTFS -> 紧凑路网 JSON；拥有过滤和索引对齐，契约 docs/spec
 
 用法: python etl.py [gtfs_dir] [out_json]
 """
-import csv, json, os, re, sys
+import csv, datetime, json, os, re, sys
 from collections import defaultdict
 from lib.provinces import province_at
 
@@ -50,9 +50,43 @@ with open(os.path.join(GTFS_DIR, "stops.txt"), encoding="utf-8") as f:
         stations.append([name, lat, lon])
 print(f"stops: {len(stations)}, merged aliases: {merged_stops}")
 
+# ---------- service weekday masks (bit0=Sun .. bit6=Sat, 与 JS getUTCDay 对齐) ----------
+service_dow = defaultdict(int)
+cal_path = os.path.join(GTFS_DIR, "calendar.txt")
+if os.path.isfile(cal_path):
+    CAL_COLS = ("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
+    with open(cal_path, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            sid = row.get("service_id")
+            if not sid:
+                continue
+            m = 0
+            for bit, col in enumerate(CAL_COLS):
+                if (row.get(col) or "").strip() == "1":
+                    m |= (1 << bit)
+            if m:
+                service_dow[sid] |= m
+
+cal_dates_path = os.path.join(GTFS_DIR, "calendar_dates.txt")
+if os.path.isfile(cal_dates_path):
+    with open(cal_dates_path, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if (row.get("exception_type") or "1").strip() != "1":
+                continue
+            sid = row.get("service_id")
+            dstr = (row.get("date") or "").strip()
+            if not sid or len(dstr) != 8 or not dstr.isdigit():
+                continue
+            try:
+                wd = (datetime.datetime.strptime(dstr, "%Y%m%d").weekday() + 1) % 7
+            except ValueError:
+                continue
+            service_dow[sid] |= (1 << wd)
+
 # ---------- trips ----------
 trip_names = []         # 车次号
 trip_class = []         # 首字母类别
+trip_dow = []           # 7-bit 星期周期掩码（bit0=周日..bit6=周六）
 with open(os.path.join(GTFS_DIR, "trips.txt"), encoding="utf-8") as f:
     for row in csv.DictReader(f):
         if "DUMMY" in row["trip_id"]:
@@ -64,7 +98,9 @@ with open(os.path.join(GTFS_DIR, "trips.txt"), encoding="utf-8") as f:
         trip_names.append(name)
         c = name[0].upper() if name else "?"
         trip_class.append(c if c.isalpha() else "O")
-print(f"trips: {len(trip_names)}")
+        mask = service_dow.get(row.get("service_id") or "", 0)
+        trip_dow.append(mask if 1 <= mask <= 127 else 127)
+print(f"trips: {len(trip_names)}, weekday-scoped: {sum(m != 127 for m in trip_dow)}")
 
 # ---------- stop_times ----------
 # 逐 trip 聚合（文件按 trip 连续存放，但用 dict 兜底）
@@ -92,7 +128,7 @@ degree = [0] * len(stations)
 monotonic_violations = 0
 invalid_time_dropped = 0
 terminal_times_normalized = 0
-kept_names, kept_classes = [], []
+kept_names, kept_classes, kept_dow = [], [], []
 missing_trips = 0
 speed_trips_dropped = []   # (车次, 前站, 后站, km, dt分钟)
 dropped_trip_ids = set()
@@ -157,11 +193,11 @@ for i, tid in enumerate(trip_ids):
             monotonic_violations += 1
     t_stops.extend(seq); t_dep.extend(deps); t_arr.extend(arrs); t_dist.extend(dists)
     off.append(len(t_stops))
-    kept_names.append(trip_names[i]); kept_classes.append(trip_class[i])
+    kept_names.append(trip_names[i]); kept_classes.append(trip_class[i]); kept_dow.append(trip_dow[i])
     for s in set(seq):
         degree[s] += 1
 
-trip_names, trip_class = kept_names, kept_classes
+trip_names, trip_class, trip_dow = kept_names, kept_classes, kept_dow
 print(f"invalid-time dropped: {invalid_time_dropped}, terminal departures normalized: {terminal_times_normalized}")
 print(f"real trips with stop_times: {len(off)-1}, stop_times rows: {len(t_stops)}, monotonic violations: {monotonic_violations}, missing trips: {missing_trips}")
 if speed_trips_dropped:
@@ -396,6 +432,8 @@ def detect_release():
     return "unknown"
 
 def calendar_label():
+    if any(m != 127 for m in trip_dow):
+        return "按星期周期（周一至周日，周更快照）"
     cal = os.path.join(GTFS_DIR, "calendar.txt")
     if not os.path.isfile(cal):
         return "每日开行（周更快照）"
@@ -415,13 +453,14 @@ data = {
         "source": "wensimehrp/chinese-railway-gtfs",
         "release": detect_release(),
         "calendar": calendar_label(),
-        "builtAt": __import__("datetime").datetime.now().strftime("%Y-%m-%d"),
+        "builtAt": datetime.datetime.now().strftime("%Y-%m-%d"),
         "stations": len(stations),
         "trips": len(off) - 1,
         "quality": {"speedDropped": len(speed_trips_dropped), "missingTrips": missing_trips,
                     "monotonicViolations": monotonic_violations, "mergedStops": merged_stops,
                     "invalidTimeDropped": invalid_time_dropped, "terminalTimesNormalized": terminal_times_normalized,
-                    "provinceUnmapped": sum(p == "待核对" for p in provs)},
+                    "provinceUnmapped": sum(p == "待核对" for p in provs),
+                    "weekdayScopedTrips": sum(m != 127 for m in trip_dow)},
     },
     "stations": [
         {"n": s[0], "la": round(s[1], 5), "lo": round(s[2], 5),
@@ -430,7 +469,7 @@ data = {
     ],
     "off": off, "dep": t_dep, "arr": t_arr, "dist": t_dist,
     "stops": t_stops,
-    "names": trip_names, "cls": trip_class,
+    "names": trip_names, "cls": trip_class, "dow": trip_dow,
     "stOff": st_off, "stTrips": st_flat,
 }
 with open(OUT, "w", encoding="utf-8") as f:

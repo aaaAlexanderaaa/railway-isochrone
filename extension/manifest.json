@@ -2,16 +2,20 @@
   "manifest_version": 3,
   "name": "铁路可达圈 · 地图增强",
   "short_name": "铁路可达圈",
-  "version": "0.1.0",
-  "description": "将中国铁路时间预算可达圈叠加到 Windy 等专业地图工具上，查看高速可达城市、多圈交集与换乘方案。",
+  "version": "0.2.0",
+  "description": "将中国铁路时间预算可达圈叠加到 Windy 等专业地图工具上，支持按星期几区分周末/工作日车次与自动检查时刻表更新。",
   "permissions": [
     "sidePanel",
     "storage",
     "activeTab",
-    "scripting"
+    "scripting",
+    "alarms"
   ],
   "host_permissions": [
     "https://raw.githubusercontent.com/aaaAlexanderaaa/railway-isochrone/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
   ],
   "icons": {
     "16": "icons/icon-16.png",

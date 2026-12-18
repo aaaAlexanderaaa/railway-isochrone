@@ -26,6 +26,13 @@
       <label><input type="checkbox" id="chk-windy-date" checked> 日期跟随 Windy 时间轴</label>
       <span class="mini" id="windy-time-lbl">—</span>
     </div>
+    <div class="update-banner hidden" id="update-banner">
+      <span id="update-banner-txt">发现新时刻表</span>
+      <div class="ub-actions">
+        <button type="button" class="btn-ghost" id="btn-banner-apply">立即更新</button>
+        <button type="button" class="btn-ghost" id="btn-banner-dismiss" title="本次忽略">✕</button>
+      </div>
+    </div>
   </header>
 
   <main class="sp-body">
@@ -109,6 +116,9 @@
           <input type="checkbox" id="chk-faster"> 显示低于下限近途
         </label>
       </div>
+      <label class="mini" style="display:flex;align-items:center;gap:5px;margin-top:7px;cursor:pointer" title="按历史开行记录提取周一至周日周期，区分工作日与周末高峰线；取消则按全周汇总运行图估算">
+        <input type="checkbox" id="chk-weekday" checked> 按星期几区分工作日/周末高峰线（历史周期外推）
+      </label>
 
       <div class="extra-box">
         <div class="sec-lbl" style="margin-bottom:4px">
@@ -168,12 +178,26 @@
         <span id="data-info">时刻表加载中…</span>
         <span class="pill-badge" id="data-src-badge">离线</span>
       </div>
+      <div class="head-row">
+        <span class="mini" id="last-check-lbl">尚未在线检查</span>
+      </div>
       <div id="data-warn" class="mini hidden" style="color:var(--sp-warn)"></div>
+      <div class="update-opts">
+        <label><input type="checkbox" id="chk-auto-check" checked> 每日自动检查更新</label>
+        <label><input type="checkbox" id="chk-auto-update"> 发现新版自动更新</label>
+      </div>
       <div class="foot-actions">
         <button type="button" class="btn-ghost" id="btn-check-update">检查在线更新</button>
         <button type="button" class="btn-ghost hidden" id="btn-reset-bundled">回退内置快照</button>
       </div>
-      <div class="mini">数据为社区 GTFS 周更快照；实际余票与临停请在 12306 核对。</div>
+      <details class="mirror-box">
+        <summary class="mini" style="cursor:pointer">自定义优先更新源（可选，如 Cloudflare Pages 地址）</summary>
+        <div class="mirror-row">
+          <input type="text" id="custom-mirror-input" placeholder="如 https://railway-map.pages.dev/data">
+          <button type="button" class="btn-ghost" id="btn-save-mirror">保存</button>
+        </div>
+      </details>
+      <div class="mini">数据为社区 GTFS 周期快照；实际余票与临停请在 12306 核对。</div>
     </section>
   </main>
 
@@ -185,6 +209,7 @@
   <script src="sidepanel-query.js"></script>
   <script src="sidepanel-ui.js"></script>
   <script src="sidepanel-detail.js"></script>
+  <script src="sidepanel-updater.js"></script>
   <script src="sidepanel.js"></script>
 </body>
 </html>

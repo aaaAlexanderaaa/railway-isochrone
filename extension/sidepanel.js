@@ -36,6 +36,7 @@
     maxTra: 2,
     arriveBy: null,
     showFaster: false,
+    useWeekday: true,
     followWindyDate: true,
     intersectOnly: true,
     extraViews: [],
@@ -56,6 +57,7 @@
   }
 
   const nowAbs = () => Math.floor((Date.now() - anchorMs) / 60000);
+  const activeDow = () => (state.useWeekday ? G.chinaOffParts(0, anchorMs).wd : -1);
 
   /* ---------- Worker 通信 ---------- */
   const engineClient = window.RailWorkerClient.createWorkerClient((msg) => setStatus(msg, true));
@@ -89,7 +91,7 @@
         origin: state.origin ? Places.encode(state.origin, stations) : null,
         dateOff: state.dateOff, fromMin: state.fromMin, untilMin: state.untilMin,
         bmin: state.bmin, bmax: state.bmax, cls: state.cls, maxTra: state.maxTra,
-        arriveBy: state.arriveBy, showFaster: state.showFaster,
+        arriveBy: state.arriveBy, showFaster: state.showFaster, useWeekday: state.useWeekday,
         followWindyDate: state.followWindyDate, intersectOnly: state.intersectOnly,
         extraViews: encodeViews(),
       },
@@ -119,6 +121,7 @@
     state.maxTra = Number.isFinite(p.maxTra) ? p.maxTra : 2;
     state.arriveBy = Number.isFinite(p.arriveBy) ? p.arriveBy : null;
     state.showFaster = Boolean(p.showFaster);
+    state.useWeekday = p.useWeekday !== false;
     state.followWindyDate = p.followWindyDate !== false;
     state.intersectOnly = p.intersectOnly !== false;
     if (p.origin) {
@@ -246,7 +249,8 @@
     try {
       const f = state.dateOff * 1440 + state.fromMin;
       const t = state.dateOff * 1440 + state.untilMin;
-      const res = await workerCall('reach', { o: state.origin.stops.join(','), f, t, cls: state.cls });
+      const dow = activeDow();
+      const res = await workerCall('reach', { o: state.origin.stops.join(','), f, t, cls: state.cls, dow });
       if (gen !== queryGen) return;
       state.rawMainJourneys = res.journeys || [];
       state.queried = true;
@@ -254,11 +258,11 @@
       state.extraResults = new Map();
       for (const v of state.extraViews.filter((x) => x.name && x.stops && x.stops.length)) {
         const raw = v.dir === 'dep'
-          ? await workerCall('reach', { o: v.stops.join(','), f: v.dateOff * 1440 + v.fromMin, t: v.dateOff * 1440 + v.untilMin, cls: v.cls || 'all' })
+          ? await workerCall('reach', { o: v.stops.join(','), f: v.dateOff * 1440 + v.fromMin, t: v.dateOff * 1440 + v.untilMin, cls: v.cls || 'all', dow })
           : await workerCall('constraint', {
             d: v.stops.join(','), T: v.dateOff * 1440 + (v.arrBy == null ? 1439 : v.arrBy),
             floor: v.dateOff * 1440 + v.fromMin, until: v.dateOff * 1440 + v.untilMin,
-            xf: v.maxTra, dur: v.bmax >= 1440 ? 0 : v.bmax, cls: v.cls || 'all',
+            xf: v.maxTra, dur: v.bmax >= 1440 ? 0 : v.bmax, cls: v.cls || 'all', dow,
           });
         if (gen !== queryGen) return;
         state.extraResults.set(v.id, Q.computeExtraViewSummary(v, raw, stations, nowAbs()));
@@ -344,6 +348,12 @@
     if (state.origin) await runQuery();
   }
 
+  const updater = window.RailSidePanelUpdater.createUpdaterController({
+    getCurrentRelease: () => meta.release || '',
+    setStatus,
+    onReloadSnapshot: reloadWithSnapshot,
+  });
+
   /* ---------- 事件绑定 ---------- */
   function bindEvents() {
     ui.attachPlaceCombo($('origin-input'), $('origin-drop'), (it) => {
@@ -416,6 +426,7 @@
 
     $('arrive-by').addEventListener('change', (e) => { state.arriveBy = ui.timeStrToMin(e.target.value); persistPrefs(); recomputeFromRaw(); });
     $('chk-faster').addEventListener('change', (e) => { state.showFaster = e.target.checked; persistPrefs(); recomputeFromRaw(); });
+    $('chk-weekday').addEventListener('change', (e) => { state.useWeekday = e.target.checked; persistPrefs(); if (state.origin) runQuery(); });
     $('chk-inter-only').addEventListener('change', (e) => { state.intersectOnly = e.target.checked; persistPrefs(); recomputeFromRaw(); });
     $('chk-windy-date').addEventListener('change', (e) => {
       state.followWindyDate = e.target.checked; persistPrefs();
@@ -453,28 +464,7 @@
       });
     });
 
-    $('btn-check-update').addEventListener('click', async () => {
-      const btn = $('btn-check-update');
-      btn.disabled = true; btn.textContent = '检查更新中…';
-      try {
-        const res = await Store.checkAndDownloadUpdate(meta.release);
-        if (!res.updated) setStatus(`当前已是最新快照（${res.release}）。`);
-        else {
-          await reloadWithSnapshot({ netUrl: res.netUrl, revokeUrl: res.revokeUrl, source: 'cached', release: res.release });
-          setStatus(`已更新至 ${res.release}（${res.stations} 站 · ${res.trips} 车次）。`);
-        }
-      } catch (err) {
-        setStatus(`在线更新失败，继续沿用当前快照：${err.message || err}`, true);
-      } finally {
-        btn.disabled = false; btn.textContent = '检查在线更新';
-      }
-    });
-
-    $('btn-reset-bundled').addEventListener('click', async () => {
-      const info = await Store.resetToBundled();
-      await reloadWithSnapshot(info);
-      setStatus(`已恢复扩展内置快照（${meta.release}）。`);
-    });
+    updater.bind();
 
     chrome.runtime.onMessage.addListener((msg, sender) => {
       if (!msg || !sender || !sender.tab || sender.tab.id !== activeTabId) return;
@@ -496,6 +486,7 @@
       ui.syncForm(state);
       await syncWithActiveTab();
       if (state.origin) await runQuery();
+      updater.maybeAutoCheckOnOpen();
     } catch (err) {
       setStatus(`初始化失败：${err.message || err}`, true);
     }

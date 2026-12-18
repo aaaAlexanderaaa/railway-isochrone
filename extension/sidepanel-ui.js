@@ -196,7 +196,9 @@
       const anchorMs = deps.getAnchorMs();
       const rel = meta.release || '未知';
       const built = meta.builtAt || '';
-      $('data-info').textContent = `快照 ${rel}（${meta.stations || 0} 站 · ${meta.trips || 0} 车次）`;
+      const wkCnt = meta.quality && meta.quality.weekdayScopedTrips;
+      const cycleTxt = wkCnt ? ` · 含 ${wkCnt} 趟周末/星期线` : '';
+      $('data-info').textContent = `快照 ${rel}（${meta.stations || 0} 站 · ${meta.trips || 0} 车次${cycleTxt}）`;
       const badge = $('data-src-badge');
       badge.textContent = dataSource === 'cached' ? '已缓存新版' : '内置离线';
       badge.className = 'pill-badge ' + (dataSource === 'cached' ? 'ok' : '');
@@ -228,6 +230,7 @@
       $('budget-lbl').textContent = state.bmin > 0 ? `${G.fmtDur(state.bmin)} – ${G.fmtDur(state.bmax)}` : `≤ ${G.fmtDur(state.bmax)}`;
       $('arrive-by').value = state.arriveBy != null ? minToTimeStr(state.arriveBy) : '';
       $('chk-faster').checked = state.showFaster;
+      $('chk-weekday').checked = state.useWeekday !== false;
       $('chk-windy-date').checked = state.followWindyDate;
       $('chk-inter-only').checked = state.intersectOnly;
       if (state.origin) $('origin-input').value = state.origin.name;

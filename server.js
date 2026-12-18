@@ -174,6 +174,13 @@ function parseList(q, name) {
   return v.split(",").map(Number).filter((x) => Number.isFinite(x));
 }
 
+function parseDow(q) {
+  const v = q.get("dow");
+  if (v == null || v === "") return -1;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= 6 ? n : -1;
+}
+
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, `http://127.0.0.1:${PORT}`);
   const p = u.pathname;
@@ -196,7 +203,7 @@ const server = http.createServer((req, res) => {
         if (!o.length || !Number.isFinite(f) || !Number.isFinite(t) || f >= t) {
           return sendJson(req, res, 400, { error: "参数错误: 需要 o(车站列表), f<t(时间窗,绝对分钟)" });
         }
-        const r = engine.reach(o, f, t, cls);
+        const r = engine.reach(o, f, t, cls, parseDow(q));
         const journeys = [];
         for (const [s, list] of r.journeys) journeys.push([s, list]);
         const out = { samples: r.samples, stats: engine.lastStats, journeys };
@@ -208,7 +215,7 @@ const server = http.createServer((req, res) => {
         const o = parseList(q, "o"), f = Number(q.get("f")), t = Number(q.get("t"));
         const cls = q.get("cls") || "all";
         const st = Number(q.get("st")), s = Number(q.get("s")), j = Number(q.get("j"));
-        const r = engine.itinerary(o, f, t, cls, st, s, j);
+        const r = engine.itinerary(o, f, t, cls, st, s, j, parseDow(q));
         return sendJson(req, res, 200, r);
       }
       if (p === "/api/constraint") {
@@ -221,7 +228,7 @@ const server = http.createServer((req, res) => {
         }
         const r = engine.constraint(d, T, Number.isFinite(floor) ? floor : 0, ccls,
           Number.isFinite(xf) ? xf : -1, Number.isFinite(dur) ? dur : 0,
-          u.searchParams.has("until") ? Number(u.searchParams.get("until")) : T);
+          u.searchParams.has("until") ? Number(u.searchParams.get("until")) : T, parseDow(q));
         const out = { latest: Array.from(r.latest), arrAt: Array.from(r.arrAt) };
         if (cache.size > CACHE_MAX) cache.clear();
         cache.set(key, out);
@@ -231,7 +238,7 @@ const server = http.createServer((req, res) => {
         const s = Number(q.get("s")), f = Number(q.get("f"));
         const n = Math.min(Number(q.get("n")) || 8, 30);
         const cls = q.get("cls") || "all";
-        return sendJson(req, res, 200, { list: engine.departures(s, f, n, cls) });
+        return sendJson(req, res, 200, { list: engine.departures(s, f, n, cls, parseDow(q)) });
       }
       if (p === "/api/weather/alarms") {
         loadAlarms()

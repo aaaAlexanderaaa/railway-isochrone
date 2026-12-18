@@ -207,7 +207,7 @@ test('浏览器脚本上下文加载（顶级 const JourneyStats/Places 不挂 w
   sandbox.globalThis = sandbox;
   const ctx = vm.createContext(sandbox);
 
-  for (const rel of ['geo-math.js', 'journey-stats.js', 'places.js', 'sidepanel-query.js', 'sidepanel-detail.js']) {
+  for (const rel of ['geo-math.js', 'journey-stats.js', 'places.js', 'data-store.js', 'sidepanel-query.js', 'sidepanel-detail.js', 'sidepanel-updater.js']) {
     vm.runInContext(fs.readFileSync(path.join(outDir, rel), 'utf8'), ctx, { filename: rel });
   }
   assert.equal(sandbox.JourneyStats, undefined); // 模拟真实浏览器顶级 const 不挂 window 的行为
@@ -216,4 +216,22 @@ test('浏览器脚本上下文加载（顶级 const JourneyStats/Places 不挂 w
   });
   assert.equal(stats.get(1).typ, 60);
   assert.equal(typeof sandbox.RailSidePanelDetail.createDetailController, 'function');
+  assert.equal(typeof sandbox.RailSidePanelUpdater.createUpdaterController, 'function');
+});
+
+test('DataStore 更新源规范化、版本排序与星期掩码校验', () => {
+  const Store = require('../extension/data-store');
+  assert.equal(Store.normalizeBaseUrl('https://railway-map.pages.dev/data///'), 'https://railway-map.pages.dev/data');
+  assert.equal(Store.normalizeBaseUrl('javascript:alert(1)'), '');
+  assert.deepEqual(Store.buildSourceList('https://railway-map.pages.dev/data/'), [
+    'https://railway-map.pages.dev/data',
+    Store.DEFAULT_REMOTE_BASE,
+  ]);
+  assert.ok(Store.releaseRank('gtfs-20261220-090000') > Store.releaseRank('gtfs-20261216-154649'));
+
+  // 北京时间 2026-12-18 为周五(wd=5)，确保不因 UTC 时差偏移成周四
+  const anchorMs = Date.parse('2026-12-18T00:00:00+08:00');
+  assert.equal(G.chinaOffParts(0, anchorMs).wd, 5);
+  assert.equal(G.chinaOffParts(1, anchorMs).wd, 6);
+  assert.equal(G.chinaOffParts(2, anchorMs).wd, 0);
 });

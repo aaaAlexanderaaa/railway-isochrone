@@ -31,6 +31,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: npm run build:extension
       - run: npm run pages:build
       - run: npx playwright install --with-deps chromium
       - name: Browser against Cloudflare runtime
@@ -40,9 +41,16 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT || 'railway-map' }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          : "${CLOUDFLARE_API_TOKEN:?Add CLOUDFLARE_API_TOKEN to repository secrets}"
-          : "${CLOUDFLARE_ACCOUNT_ID:?Add CLOUDFLARE_ACCOUNT_ID to repository secrets}"
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to repository secrets before running manual deploy."
+              exit 1
+            fi
+            echo "::notice::未配置 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID，已完成全部测试、扩展装配与浏览器检查并跳过 Cloudflare Pages 发布。"
+            exit 0
+          fi
           git fetch origin main --depth=1
           if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
             echo '::notice::A newer main revision exists; skipping outdated deployment.'
