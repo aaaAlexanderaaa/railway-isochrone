@@ -1,4 +1,18 @@
 [[tasks]]
+id = "browser-extension-mvp"
+status = "done"
+sources = ["SRC-003"]
+specs = ["extension", "exploration", "delivery"]
+summary = "基于 Chrome MV3 构建铁路可达圈地图增强扩展（extension/ -> dist/extension/）：首版专精 Windy.com（Leaflet GL 视口同步 + 预报时间轴日期联动 + 通用 Leaflet/MapLibre 探测），Chrome Side Panel + 地图角标迷你胶囊 + 默认透传/选点模式，内置最新快照离线可用并支持在线更新。"
+human_check = "passed"
+verification = [
+  "npm run build:extension:zip 装配 dist/extension/ 与 0.84 MB 跨机压缩包（内置 gtfs-20261216-154649，3268 站 / 12046 车次）。",
+  "npm test 全部通过（20/20 Node 单元测试含浏览器顶级 const 上下文回归 + 真实路网引擎回归 + 6/6 Python 更新脚本测试）。",
+  "npm run build 与 template-project/scripts/check_docs.py 全绿。",
+  "用户本机 Chrome 实测发现浏览器顶级 const JourneyStats 引用缺陷并修复复测通过后批准推送并发布 Release v0.1.0。",
+]
+
+[[tasks]]
 id = "maintenance-2026-11"
 status = "in_progress"
 sources = ["SRC-001", "SRC-002"]

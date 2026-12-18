@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>铁路可达圈 · 地图增强</title>
+  <link rel="stylesheet" href="sidepanel-tokens.css">
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="sp-head">
+    <div class="head-row">
+      <div class="brand">铁路可达圈</div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <span class="pill-badge" id="map-badge"><span class="badge-dot"></span><span id="map-badge-txt">检测地图中</span></span>
+        <button type="button" class="btn-ghost hidden" id="btn-attach">挂载当前页</button>
+      </div>
+    </div>
+    <div class="toolbar-row">
+      <button type="button" class="toggle-chip on" id="tog-vis">图层显示</button>
+      <button type="button" class="toggle-chip" id="tog-pick" title="开启后点地图圆点看车次；平时按住 Alt 也可临时选点">选点模式 (Alt)</button>
+      <button type="button" class="toggle-chip on" id="tog-labels">城市标签</button>
+      <button type="button" class="toggle-chip" id="tog-backdrop">背景大站</button>
+    </div>
+    <div class="windy-sync hidden" id="windy-sync-bar">
+      <label><input type="checkbox" id="chk-windy-date" checked> 日期跟随 Windy 时间轴</label>
+      <span class="mini" id="windy-time-lbl">—</span>
+    </div>
+  </header>
+
+  <main class="sp-body">
+    <section class="card">
+      <div class="sec-lbl">
+        <span>出发地</span>
+        <button type="button" class="btn-ghost" id="btn-demo">示例：上海 ≤4h</button>
+      </div>
+      <div class="combobox">
+        <input type="text" id="origin-input" placeholder="输入城市或车站，如上海、杭州、成都" autocomplete="off">
+        <div class="drop hidden" id="origin-drop"></div>
+      </div>
+      <div class="stn-checks hidden" id="origin-stns"></div>
+
+      <div class="field-row">
+        <div class="field-stack">
+          <label class="mini" for="date-sel">出发日期（北京时间）</label>
+          <select id="date-sel"></select>
+        </div>
+        <div class="field-stack">
+          <label class="mini">出发时段</label>
+          <div class="time-pair">
+            <input type="time" id="from-time" value="08:00" step="300">
+            <span class="mini">–</span>
+            <input type="time" id="until-time" value="22:00" step="300">
+          </div>
+        </div>
+      </div>
+      <div class="chips" id="time-presets">
+        <button type="button" class="chip" data-tpreset="now">从现在起</button>
+        <button type="button" class="chip" data-tpreset="allday">全天 06–24</button>
+        <button type="button" class="chip" data-tpreset="morning">上午 06–12</button>
+        <button type="button" class="chip" data-tpreset="evening">晚间 17–24</button>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="sec-lbl">
+          <span>单程时间预算</span>
+          <span class="budget-val" id="budget-lbl">≤ 4h00</span>
+        </div>
+        <div class="range-pair">
+          <input type="range" id="bmin" min="0" max="720" step="15" value="0" title="预算下限">
+          <input type="range" id="bmax" min="30" max="1440" step="15" value="240" title="预算上限">
+        </div>
+        <div class="chips" id="budget-presets">
+          <button type="button" class="chip" data-budget="0,120">≤2h</button>
+          <button type="button" class="chip" data-budget="0,180">≤3h</button>
+          <button type="button" class="chip active" data-budget="0,240">≤4h</button>
+          <button type="button" class="chip" data-budget="0,300">≤5h</button>
+          <button type="button" class="chip" data-budget="0,360">≤6h</button>
+          <button type="button" class="chip" data-budget="120,240">2–4h</button>
+          <button type="button" class="chip" data-budget="180,300">3–5h</button>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field-stack">
+          <span class="mini">车种</span>
+          <div class="seg" id="seg-cls">
+            <button type="button" class="active" data-val="all">全部</button>
+            <button type="button" data-val="gdc">高铁动车</button>
+            <button type="button" data-val="psk">普速</button>
+          </div>
+        </div>
+        <div class="field-stack">
+          <span class="mini">换乘上限</span>
+          <div class="seg" id="seg-tra">
+            <button type="button" class="active" data-val="2">≤2次</button>
+            <button type="button" data-val="1">≤1次</button>
+            <button type="button" data-val="0">仅直达</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field-row" style="align-items:center">
+        <div class="field-stack">
+          <label class="mini" for="arrive-by">去程最晚到站（可选）</label>
+          <input type="time" id="arrive-by" step="300">
+        </div>
+        <label class="mini" style="display:flex;align-items:center;gap:5px;margin-top:14px;cursor:pointer">
+          <input type="checkbox" id="chk-faster"> 显示低于下限近途
+        </label>
+      </div>
+
+      <div class="extra-box">
+        <div class="sec-lbl" style="margin-bottom:4px">
+          <span>返程或同行交集（可选）</span>
+        </div>
+        <div class="chips" style="margin-top:0">
+          <button type="button" class="btn-ghost" id="btn-add-ret">+ 还要赶回出发地</button>
+          <button type="button" class="btn-ghost" id="btn-add-arr">+ 必须赶到某地</button>
+          <button type="button" class="btn-ghost" id="btn-add-dep">+ 朋友出发地</button>
+        </div>
+        <div id="views-wrap"></div>
+        <label class="mini hidden" id="inter-only-wrap" style="display:flex;align-items:center;gap:5px;margin-top:6px;cursor:pointer">
+          <input type="checkbox" id="chk-inter-only" checked> 仅显示满足全部条件的交集城市（⊕）
+        </label>
+      </div>
+
+      <button type="button" class="btn-primary" id="btn-query" disabled>正在加载时刻表…</button>
+      <div class="status-bar" id="status-bar"></div>
+    </section>
+
+    <section class="card">
+      <div class="tabs">
+        <button type="button" class="active" id="tab-list">可达目的地</button>
+        <button type="button" id="tab-detail">车站车次详情</button>
+      </div>
+
+      <div id="pane-list">
+        <div class="list-tools">
+          <input type="search" id="list-filter" placeholder="筛选城市/省">
+          <select id="region-sel">
+            <option value="all">全部</option>
+            <option value="prov">省内</option>
+            <option value="out">省外</option>
+          </select>
+          <select id="sort-sel">
+            <option value="typ">典型耗时</option>
+            <option value="fast">最快耗时</option>
+            <option value="cnt">方案数</option>
+            <option value="dir">直达数</option>
+            <option value="dist">直线距离</option>
+          </select>
+        </div>
+        <div class="dest-list" id="dest-list">
+          <p class="mini">选择出发地后，这里会列出预算内的可达城市，并同步叠加到当前地图。</p>
+        </div>
+      </div>
+
+      <div id="pane-detail" class="hidden">
+        <div id="detail-body">
+          <p class="mini">点击左侧列表城市，或在地图开启「选点模式」（或按住 Alt）点任意彩点查看车次详情。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card data-foot">
+      <div class="head-row">
+        <span id="data-info">时刻表加载中…</span>
+        <span class="pill-badge" id="data-src-badge">离线</span>
+      </div>
+      <div id="data-warn" class="mini hidden" style="color:var(--sp-warn)"></div>
+      <div class="foot-actions">
+        <button type="button" class="btn-ghost" id="btn-check-update">检查在线更新</button>
+        <button type="button" class="btn-ghost hidden" id="btn-reset-bundled">回退内置快照</button>
+      </div>
+      <div class="mini">数据为社区 GTFS 周更快照；实际余票与临停请在 12306 核对。</div>
+    </section>
+  </main>
+
+  <script src="geo-math.js"></script>
+  <script src="journey-stats.js"></script>
+  <script src="places.js"></script>
+  <script src="data-store.js"></script>
+  <script src="worker-client.js"></script>
+  <script src="sidepanel-query.js"></script>
+  <script src="sidepanel-ui.js"></script>
+  <script src="sidepanel-detail.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

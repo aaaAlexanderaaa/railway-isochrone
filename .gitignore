@@ -11,3 +11,4 @@ data/wx-cache/
 .zcode/
 .wrangler/
 .railway-update-*/
+dist/

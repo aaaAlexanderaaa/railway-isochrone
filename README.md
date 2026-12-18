@@ -26,6 +26,18 @@ npm run pages:dev
 单文件大小。不要手改 `public/engine.js`。项目架构与模块所有者见
 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
+## Chrome 地图增强扩展（Windy 等地图叠加）
+
+将铁路可达圈作为独立交通等时图层叠加到 Windy.com 等地图工具上（Chrome MV3，免登录、免审核、支持离线使用与在线更新快照；架构见 [docs/specs/extension.md](docs/specs/extension.md)）：
+
+```bash
+npm run build:extension       # 装配 dist/extension/
+npm run build:extension:zip   # 额外生成可拷贝到其他主机的 dist/railway-map-extension.zip
+npm run test:extension        # 运行扩展投影、命中与构建产物检查
+```
+
+安装方法：在任意主机的 Chrome 打开 `chrome://extensions`，启用右上角「开发者模式」，点击「加载已解压的扩展程序」并选择 `dist/extension/`。打开 `https://www.windy.com` 后，点击右上角扩展图标打开侧边栏；地图默认完全透传，开启「选点模式」或按住 `Alt` 键即可悬停/点击可达城市查看车次详情。
+
 ## 部署 Cloudflare Pages
 
 推荐使用 **Direct Upload 项目 + GitHub Actions**，代码发布和数据更新走同一套验证。

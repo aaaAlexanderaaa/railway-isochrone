@@ -24,6 +24,7 @@ flowchart TD
 |---|---|
 | 数据与发布 | [delivery](docs/specs/delivery.md)：生成 net.json / manifest，发布只消费已验证产物 |
 | 铁路探索 | [exploration](docs/specs/exploration.md)：引擎对象和 Worker 消息，运行时不依赖更新脚本 |
+| 浏览器扩展 | [extension](docs/specs/extension.md)：Chrome MV3 地图叠加扩展（Windy 专精 + 通用 Leaflet/MapLibre 适配），共享唯一引擎与快照 |
 | 天气 | weather_core.js 拥有上游协议，weather.js 绘制，functions/api/weather 缓存/HTTP；不能决定铁路可达性 |
 | 本地预览 | server.js 提供开发 HTTP/API；生产查询在 Worker 内，不部署 Node 常驻服务器 |
 
