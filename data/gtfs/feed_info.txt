@@ -1,2 +1,2 @@
 feed_publisher_name,feed_publisher_url,feed_lang,feed_start_date,feed_end_date,feed_version
-wensimehrp (Jeremy Gao),https://github.com/wensimehrp/chinese-railway-gtfs,zh,20261204,20270310,20261219
+wensimehrp (Jeremy Gao),https://github.com/wensimehrp/chinese-railway-gtfs,zh,20261205,20270310,20261220
